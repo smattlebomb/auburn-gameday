@@ -69,7 +69,7 @@ function teamsOf(summary) {
   const mk = c => {
     const t = c.team, isMe = String(t.id) === TEAM_ID;
     const rec = c.record?.find(r => r.type === 'total')?.displayValue || c.record?.[0]?.displayValue || '';
-    const rk = typeof c.rank === 'number' && c.rank > 0 && c.rank <= 25 ? c.rank : null;
+    const raw = c.curatedRank?.current ?? c.rank; const rk = typeof raw === 'number' && raw > 0 && raw < 99 ? raw : null;
     return { id: String(t.id), name: t.shortDisplayName || t.location, nick: t.name, full: t.displayName, abbr: t.abbreviation, logo: logo(t.id, true), logoLight: logo(t.id, false),
       score: +c.score || 0, record: rec, rank: rk, home: c.homeAway === 'home', isMe, color: t.color ? '#' + t.color : null, linescores: (c.linescores || []).map(l => l.displayValue ?? l.value), timeoutsUsed: c.timeoutsUsed };
   };
@@ -177,20 +177,21 @@ function pips(t) {
 function ballIcon() { return `<svg class="ball" width="24" height="14" viewBox="0 0 24 14" aria-label="Possession"><path d="M1.5 7 C5 0.5 19 0.5 22.5 7 C19 13.5 5 13.5 1.5 7Z" class="ballf"/><path d="M8 7h8M10 5v4M12 5v4M14 5v4" stroke="#fff" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg>`; }
 function statusPill() {
   const s = G.status;
-  if (G.live) return `<span class="live"><i></i>LIVE</span>`;
+  if (G.live) return `<span class="live"><i class="dot"></i>LIVE</span>`;
   if (s.state === 'post') return `<span class="finalp">FINAL</span>`;
   return `<span class="finalp">${esc(fmt.full(G.summary.header.competitions[0].date))}</span>`;
 }
 function clockTxt() {
   const s = G.status;
-  if (s.state === 'post') return /OT/i.test(s.detail || '') ? esc(s.detail) : 'Final';
+  if (s.state === 'post') return /OT/i.test(s.detail || '') ? esc(s.detail) : '';
   if (s.state === 'pre') return esc(fmt.time(G.summary.header.competitions[0].date));
   if (/half/i.test(s.detail || '') && !/\d:\d/.test(s.detail)) return esc(s.detail);
   const q = s.period > 4 ? `OT${s.period > 5 ? s.period - 4 : ''}` : 'Q' + s.period;
   return `${q}<span>\u00b7</span>${esc(s.clock || '')}`;
 }
 function teamLine(t, rev) {
-  const rk = t.rank ? `<span class="rk">#${t.rank}</span>` : '';
+  const n = t.rank || (t.isMe && (appRef?.rankNow || (typeof window !== 'undefined' && window.__app?.rankNow))) || null;
+  const rk = n ? `<span class="rk">#${n}</span>` : '';
   const right = G.live ? pips(t) : `<span class="rk rec">${esc(t.record)}</span>`;
   return `<div class="tn ${rev ? 'rr' : ''}">${esc((t.name || '').toUpperCase())}${rk}${right}</div>`;
 }

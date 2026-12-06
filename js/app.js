@@ -16,7 +16,7 @@ export const app = {
   events: [],
   me: { id: TEAM_ID, name: 'Auburn', abbr: 'AUB', logo: logo(TEAM_ID, true), logoLight: logo(TEAM_ID, false), isMe: true },
   season: null, seasons: { current: null, next: null }, seasonKey: localStorage.getItem('ag-season') || 'current',
-  eventById: id => app.events.find(e => e.id === String(id)),
+  eventById: id => app.events.find(e => e.id === String(id)), rankNow: null,
   nav, setStale, openSheet, closeSheet,
 };
 window.__app = app;
@@ -122,7 +122,7 @@ const wl = e => (+e.me.score > +e.opp.score ? 'W' : 'L');
 let rankingsData = null;
 async function loadRankings() {
   if (rankingsData) return rankingsData;
-  const r = await getJSON(URLS.rankings()); rankingsData = r; return r;
+  const r = await getJSON(URLS.rankings()); rankingsData = r; try { const x = (r?.data?.rankings||[]).find(p=>p.type==='ap')?.ranks?.find(t=>String(t.team.id)===TEAM_ID); if (x) app.rankNow = x.current; } catch {} return r;
 }
 function myRank(rk) {
   const out = {};
@@ -137,7 +137,7 @@ async function homeView() {
   $view.innerHTML = `<div class="home">${'<div class="sk sk-hero"></div>'}<div class="home-body">${sk(3)}</div></div>`;
   await Promise.all([loadSeasonData(), loadRankings().catch(() => null)]);
   setStale(app.staleAt);
-  const ev = app.focus; const rk = myRank(rankingsData);
+  const ev = app.focus; const rk = myRank(rankingsData); app.rankNow = rk.ap?.now ?? null;
   if (!ev) { $view.innerHTML = `<div class="home"><div class="hero"><div class="top"><h1>Game Day</h1><button class="btn" data-action="theme">${themeIcon()}</button></div></div>${game.emptyState('No games on the schedule yet', 'ESPN hasn\u2019t published an Auburn schedule for this season yet. It will show up here automatically.', 'Refresh', 'reload')}</div>`; return; }
   const mode = ev.state === 'in' ? 'live' : ev.state === 'pre' ? 'pre' : 'post';
   const meRank = ev.me.rank ?? rk.ap?.now ?? null;
@@ -149,7 +149,7 @@ async function homeView() {
   const scoreBlock = `<div class="vs">VS</div>`;
   let lower = '';
   if (mode === 'pre') lower = `<div class="cd" id="cd"><div><b>--</b><small>DAYS</small></div><div><b>--</b><small>HRS</small></div><div><b>--</b><small>MIN</small></div><div><b>--</b><small>SEC</small></div></div>`;
-  else if (mode === 'live') lower = `<div class="live-now"><span class="live"><i></i>LIVE</span><b class="fs">AUB ${esc(ev.me.score)}\u2013${esc(ev.opp.score)} ${esc(ev.opp.abbr)}</b><em>${esc(ev.short || '')}</em></div><a class="btn wide" href="#/game/${ev.id}">Open live game ${icons.chev}</a>`;
+  else if (mode === 'live') lower = `<div class="live-now"><span class="live"><i class="dot"></i>LIVE</span><b class="fs">AUB ${esc(ev.me.score)}\u2013${esc(ev.opp.score)} ${esc(ev.opp.abbr)}</b><em>${esc(ev.short || '')}</em></div><a class="btn wide" href="#/game/${ev.id}">Open live game ${icons.chev}</a>`;
   else {
     const won = +ev.me.score > +ev.opp.score;
     lower = `<div class="final-note"><span class="finalp big">FINAL</span><em>${won ? 'Auburn won' : +ev.me.score === +ev.opp.score ? 'Tie game' : 'Auburn fell'}</em><b class="fs">${esc(ev.me.score)}\u2013${esc(ev.opp.score)}</b></div>`;
@@ -182,7 +182,7 @@ async function homeView() {
   const nextId = app.next?.id || app.live?.id;
   const row = e => `<a class="sr" href="#/game/${e.id}">${oppLogo(e, 34)}<div class="st"><div class="a"><span class="vs">${e.home ? 'vs' : e.neutral ? 'vs' : 'at'}</span> ${e.opp.rank ? `<i class="rkn">#${e.opp.rank}</i>` : ''}${esc(e.opp.name)}</div><div class="b">${esc(fmt.full(e.date))} \u00b7 ${e.state === 'post' ? 'Final' : esc(fmt.time(e.date))}${e.tv[0] ? ' \u00b7 ' + esc(netShort(e.tv[0])) : ''}</div></div>
     ${e.state === 'post' ? `<div class="sres"><b class="${wl(e) === 'W' ? 'w' : 'l'}">${wl(e)}</b><span class="${wl(e) === 'W' ? '' : 'lm'}">${esc(e.me.score)}\u2013${esc(e.opp.score)}</span></div>` : e.id === nextId ? `<div class="nextc"><i></i>${e.state === 'in' ? 'LIVE' : 'NEXT'}</div>` : `<div class="res"><span class="lm">${esc(fmt.time(e.date))}</span></div>`}</a>`;
-  const tbd = !app.next && !app.live ? `<div class="sr tbd"><div class="tbd-ic">${football()}</div><div class="st"><div class="a">Bowl game</div><div class="b">Not announced yet \u2014 appears here automatically</div></div><div class="pill-tbd">TBD</div></div>` : '';
+  const tbd = !app.next && !app.live ? `<div class="sr tbd"><div class="tbd-ic">${football()}</div><div class="st"><div class="a">Bowl game</div><div class="b">Not announced yet</div></div><div class="pill-tbd">TBD</div></div>` : '';
   const rows = [...upcoming.slice(0, 2).map(row), ...(upcoming.length ? [] : [tbd]), ...past.slice(0, upcoming.length ? 2 : 3).map(row)].join('');
   const seasonSw = '';
   $view.innerHTML = `<div class="home">${hero}<div class="home-body">${strip}${rkchip}<div class="sh"><h2>Schedule</h2><a href="#/schedule">Full season</a></div><div class="sched-list">${rows}</div></div></div>`;
@@ -226,7 +226,7 @@ async function scheduleView() {
   $view.innerHTML = `<div class="page">${nav({ back: '#/', title: '<b>Schedule</b> \u00b7 ' + esc(String(app.season)) })}<div class="pad">
     ${yearBtns}
     <section class="card seasoncard"><div><div class="k">RECORD</div><div class="v">${esc(rs)}</div></div><div class="dv"></div><div><div class="k">STANDING</div><div class="v sm">${esc(sum || '\u2014')}</div></div><div class="dv"></div><div><div class="k">STREAK</div><div class="v">${streakOf(ev) || '\u2014'}</div></div></section>
-    <div class="sched-list full">${rows}${!ev.some(e => e.state !== 'post') && ev.length ? `<div class="sr tbd"><div class="tbd-ic">${football()}</div><div class="st"><div class="a">Bowl game</div><div class="b">Not announced yet \u2014 appears here automatically</div></div><div class="pill-tbd">TBD</div></div>` : ''}</div>${empty}</div></div>`;
+    <div class="sched-list full">${rows}${!ev.some(e => e.state !== 'post') && ev.length ? `<div class="sr tbd"><div class="tbd-ic">${football()}</div><div class="st"><div class="a">Bowl game</div><div class="b">Not announced yet</div></div><div class="pill-tbd">TBD</div></div>` : ''}</div>${empty}</div></div>`;
 }
 
 // ---- rankings
@@ -305,6 +305,15 @@ async function openPlayer(id, name) {
     el.innerHTML = playerData(gl?.data);
   } catch { const el = document.getElementById('pdata'); if (el) el.innerHTML = game.emptyInline('Stats unavailable', 'Season stats couldn\u2019t be loaded right now.'); }
 }
+
+function teamFirstScore(result, score) {
+  const m = String(score || '').match(/(\d+)\s*[-–]\s*(\d+)/);
+  if (!m) return score || '';
+  let a = +m[1], b = +m[2];
+  if (result === 'L' && a > b) [a, b] = [b, a];
+  if (result === 'W' && a < b) [a, b] = [b, a];
+  return a + '\u2013' + b;
+}
 function playerData(gl) {
   if (!gl || !gl.seasonTypes?.length || !gl.categories?.length) return game.emptyInline('No season stats', 'This player hasn\u2019t recorded stats this season (common for linemen and specialists).');
   // labels are concatenated across categories: slice by each category's count
@@ -322,7 +331,9 @@ function playerData(gl) {
   (first?.events || []).forEach((e, i) => {
     const info = evs[e.eventId] || {}; if (!info.opponent) return;
     const summary = cats.map(L => { const vals = e.stats || []; const main = vals[L.off]; if (zero(main)) return ''; const pick = L.labels.map((l, q) => [l, vals[L.off + q]]).filter(([l]) => (priority[L.name] || []).includes(l)).slice(0, 4); return pick.map(([l, v]) => `${v} ${l}`).join(' \u00b7 '); }).filter(Boolean).join('  |  ');
-    logRows.push(`<div class="glr"><span class="gd">${esc(fmt.short(info.gameDate))}</span><img src="${info.opponent.logo}" alt="" width="22" height="22" loading="lazy"><span class="go">${esc(info.atVs || '')} ${esc(info.opponent.abbreviation || '')}</span><span class="gs ${info.gameResult === 'W' ? 'w' : 'l'}">${esc(info.gameResult || '')} ${esc(info.score || '')}</span><span class="gst">${esc(summary)}</span></div>`);
+    const wl = info.gameResult === 'W' ? 'W' : info.gameResult === 'L' ? 'L' : '';
+      const sc = teamFirstScore(wl, info.score);
+      logRows.push(`<div class="glr"><span class="gd">${esc(fmt.short(info.gameDate))}</span><img src="${info.opponent.logo}" alt="" width="22" height="22" loading="lazy"><span class="go">${esc(info.atVs || '')} ${esc(info.opponent.abbreviation || '')}</span>${wl ? `<div class="sres"><b class="${wl === 'W' ? 'w' : 'l'}">${wl}</b><span class="${wl === 'W' ? '' : 'lm'}">${esc(sc)}</span></div>` : `<span class="gs">${esc(info.score || '')}</span>`}<span class="gst">${esc(summary)}</span></div>`);
   });
   return `<section class="pbox"><h4>${esc(gl.seasonTypes[0].displayName.replace(/Stats$/, '').trim() || 'Season')} <i>totals</i></h4>${season}</section>
     <section class="pbox"><h4>Game log</h4>${logRows.reverse().join('') || '<p class="muted">No games yet.</p>'}</section>`;
