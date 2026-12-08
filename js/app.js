@@ -3,6 +3,7 @@ import { esc, icons, football, mutedColor, ord, lineChip } from './ui.js';
 import * as game from './game.js';
 import { tlogo, photo } from './game.js';
 import { selectLine } from './odds.js';
+import * as roster from './roster.js';
 
 const $view = document.getElementById('view');
 const root = document.documentElement;
@@ -17,8 +18,9 @@ export const app = {
   me: { id: TEAM_ID, name: 'Auburn', abbr: 'AUB', logo: logo(TEAM_ID, true), logoLight: logo(TEAM_ID, false), isMe: true },
   season: null, seasons: { current: null, next: null }, seasonKey: localStorage.getItem('ag-season') || 'current',
   eventById: id => app.events.find(e => e.id === String(id)), rankNow: null,
-  nav, setStale, openSheet, closeSheet,
+  nav, setStale, openSheet, closeSheet, pfx: 'ag', posGroups: POS_GROUPS,
 };
+app.loadRoster = () => loadRoster();
 window.__app = app;
 
 // ---------------------------------------------------------------- theme (stadium dark / sunlight / auto)
@@ -260,31 +262,8 @@ async function rankingsView() {
   $view.innerHTML = `<div class="page">${nav({ back: '#/', title: '<b>Rankings</b>' + (r?.data.latestWeek ? ` \u00b7 ${esc(r.data.latestWeek.displayValue)}` : '') })}<div class="pad">${seg}${pin}<section class="card rk-card">${body}</section></div></div>`;
 }
 
-// ---- roster
-const R = { q: '', g: 'ALL' };
-async function rosterView() {
-  $view.innerHTML = `<div class="page">${nav({ back: '#/', title: '<b>Roster</b>' })}<div class="pad"><div class="grid">${'<div class="sk sk-card"></div>'.repeat(6)}</div></div></div>`;
-  try { await loadRoster(); } catch { $view.innerHTML = `<div class="page">${nav({ back: '#/', title: '<b>Roster</b>' })}${game.emptyState('Roster unavailable', 'We couldn\u2019t load the roster and nothing is saved yet.', 'Try again', 'reload')}</div>`; return; }
-  setStale(app.rosterStale);
-  const groups = ['ALL', ...POS_GROUPS.map(g => g[0])];
-  $view.innerHTML = `<div class="page roster">${nav({ back: '#/', title: `<b>Roster</b> \u00b7 ${app.rosterList.length} players` })}
-    <div class="rtools"><label class="search">${icons.search}<input id="rq" type="search" inputmode="search" placeholder="Search name, number, hometown" value="${esc(R.q)}" autocomplete="off"></label>
-    <div class="chips scroll" id="rg">${groups.map(g => `<button class="chip ${R.g === g ? 'on' : ''}" data-action="rgroup" data-g="${g}">${g === 'ALL' ? 'All' : g}</button>`).join('')}</div></div>
-    <div class="pad"><div class="grid" id="rgrid"></div></div></div>`;
-  paintRoster();
-  document.getElementById('rq').addEventListener('input', e => { R.q = e.target.value; paintRoster(); });
-}
-function paintRoster() {
-  const q = R.q.trim().toLowerCase();
-  const order = Object.fromEntries(POS_GROUPS.map((g, i) => [g[0], i]));
-  const list = app.rosterList.filter(p => (R.g === 'ALL' || p.group === R.g) && (!q || [p.name, p.jersey, p.pos, p.home, p.exp].join(' ').toLowerCase().includes(q)))
-    .sort((a, b) => (order[a.group] - order[b.group]) || ((+a.jersey || 999) - (+b.jersey || 999)));
-  const el = document.getElementById('rgrid'); if (!el) return;
-  el.innerHTML = list.length ? list.map(p => `<button class="rcard" data-action="player" data-id="${p.id}" data-name="${esc(p.name)}"><span class="stripe"></span>
-    <span class="ph-wrap"><b class="bignum">${esc(p.jersey || '')}</b>${photo(p.img, app.me, 104)}</span>
-    <span class="pn">${esc(p.name)}</span><span class="pm">#${esc(p.jersey || '\u2013')} \u00b7 ${esc(p.pos || '')} \u00b7 ${esc(p.exp || '')} \u00b7 ${esc((p.ht || '').replace(/ /g, ''))}${p.wt ? ', ' + esc(p.wt.replace(' lbs', '')) : ''}</span><span class="ph">${esc(p.home || '')}</span></button>`).join('')
-    : `<div class="grid-empty">${game.emptyInline('No players match', 'Try a different name, number or position.')}</div>`;
-}
+// ---- roster (Roster | Depth Chart, Headshot / List, number badge, starter stars live in roster.js)
+const rosterView = () => roster.rosterView(app);
 
 // ---- player card
 async function openPlayer(id, name) {
@@ -294,14 +273,14 @@ async function openPlayer(id, name) {
   if (!ap) { ap = { id, name, jersey: '', pos: '', exp: '', ht: '', wt: '', home: '', img: headshot(id) }; }
   const today = game.todayStatsFor?.(id);
   const team = app.me;
-  const hero = (pl) => `<div class="phero"><b class="bignum">${esc(pl.jersey || '')}</b><div class="pimg">${photo(pl.img || headshot(pl.id), team, 150)}</div></div>
-    <h2 class="pname">${esc(pl.name)}</h2><div class="pmeta">${[pl.jersey ? '#' + pl.jersey : '', pl.pos, pl.expFull || pl.exp, [pl.ht, pl.wt].filter(Boolean).join(', ')].filter(Boolean).map(esc).join(' \u00b7 ')}</div>${pl.home ? `<div class="phome">${esc(pl.home)}</div>` : ''}`;
+  const hero = (pl) => `<div class="phero"><div class="pimg">${roster.nbadge(pl.jersey)}${photo(pl.img || headshot(pl.id), team, 150)}</div></div>
+    <h2 class="pname"><span class="pnt">${esc(pl.name)}</span>${roster.starFor(pl.name, pl.jersey)}</h2><div class="pmeta">${[pl.jersey ? '#' + pl.jersey : '', pl.pos, pl.expFull || pl.exp, [pl.ht, pl.wt].filter(Boolean).join(', ')].filter(Boolean).map(esc).join(' \u00b7 ')}</div>${pl.home ? `<div class="phome">${esc(pl.home)}</div>` : ''}`;
   openSheet(`<div class="player">${hero(ap)}${today ? `<section class="pbox today"><h4>${today.live ? 'Today' : 'This game'} <i>${esc(today.game)}</i></h4>${today.lines.map(l => `<p>${esc(l)}</p>`).join('')}</section>` : ''}<div id="pdata"><div class="sk sk-row"></div><div class="sk sk-row"></div></div></div>`, { cls: 'pl' });
   try {
     const [a, gl] = await Promise.all([getJSON(URLS.athlete(id)).catch(() => null), getJSON(URLS.gamelog(id)).catch(() => null)]);
     const el = document.getElementById('pdata'); if (!el) return;
     const at = a?.data.athlete;
-    if (at && !p) { const heroEl = document.querySelector('.player .pname'); if (heroEl) heroEl.textContent = at.fullName; const line = document.querySelector('.player .pline'); if (line) line.textContent = [at.displayJersey, at.position?.abbreviation, at.displayExperience, [at.displayHeight, at.displayWeight].filter(Boolean).join(', ')].filter(Boolean).join(' \u00b7 '); }
+    if (at && !p) { const heroEl = document.querySelector('.player .pname .pnt'); if (heroEl) heroEl.textContent = at.fullName; const line = document.querySelector('.player .pline'); if (line) line.textContent = [at.displayJersey, at.position?.abbreviation, at.displayExperience, [at.displayHeight, at.displayWeight].filter(Boolean).join(', ')].filter(Boolean).join(' \u00b7 '); }
     el.innerHTML = playerData(gl?.data);
   } catch { const el = document.getElementById('pdata'); if (el) el.innerHTML = game.emptyInline('Stats unavailable', 'Season stats couldn\u2019t be loaded right now.'); }
 }
@@ -367,12 +346,12 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-action]'); if (!el) return;
   const a = el.dataset.action;
   if (game.onAction(a, el, app)) return;
+  if (roster.onAction(a, el)) return;
   switch (a) {
     case 'theme': cycleTheme(); break;
     case 'sheet-close': closeSheet(); break;
     case 'player': openPlayer(el.dataset.id, el.dataset.name); break;
     case 'rktab': rkTab = el.dataset.k; rankingsView(); break;
-    case 'rgroup': R.g = el.dataset.g; document.querySelectorAll('#rg .chip').forEach(c => c.classList.toggle('on', c.dataset.g === R.g)); paintRoster(); break;
     case 'season': app.seasonKey = el.dataset.k; localStorage.setItem('ag-season', app.seasonKey); scheduleView(); break;
     case 'reload': route(); break;
   }
