@@ -65,12 +65,12 @@ img{display:block}ul,ol{list-style:none}
 .view{min-height:100vh;padding-bottom:calc(var(--tab-h) + 24px)}
 body.sheet-open{overflow:hidden}
 
-/* ---------- logos: Auburn keeps its color, every opponent is recolored to ONE muted slate ---------- */
+
 .lg-l{display:none}
 html[data-theme="sun"] .lg-d{display:none}html[data-theme="sun"] .lg-l{display:block}
 .lg-d,.lg-l{object-fit:contain}
-html[data-theme="stadium"] .opp-logo{filter:grayscale(1) brightness(.78) sepia(.22) hue-rotate(175deg) saturate(1.25) opacity(.92)}
-html[data-theme="sun"] .opp-logo{filter:grayscale(1) brightness(.62) contrast(1.1)}
+
+
 .bug .lg-d,.bug .lg-l{width:36px;height:36px}
 
 /* ---------- chrome ---------- */
@@ -382,7 +382,7 @@ html[data-theme="sun"] .hero{box-shadow:0 1px 0 var(--orange),0 12px 30px rgba(1
 .tm .lg{height:110px;display:flex;align-items:center;justify-content:center}
 .tm.l .lg img{width:112px;height:112px;filter:drop-shadow(0 6px 24px rgba(232,119,34,.45))}
 .tm.r .lg img{width:100px;height:100px}
-.hero .opp-logo{filter:grayscale(1) brightness(.78) sepia(.22) hue-rotate(175deg) saturate(1.25) opacity(.95)!important}
+
 .hero .lg-l{display:none!important}.hero .lg-d{display:block!important}
 .tm .nm{font-size:26px;font-weight:900;letter-spacing:-.02em;margin-top:6px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tm.r .nm{color:#C9D2E1}

@@ -141,7 +141,7 @@ function rateTxt(r) { return r.showPct ? pct(r.pct) + '%' : (r.n ? `${r.made}/${
 const f1 = v => v == null ? '\u2014' : v.toFixed(1);
 const dash = '\u2013';
 
-// theme-aware team logo: Auburn carries color, the opponent is recolored to ONE muted slate via CSS.
+// theme-aware team logo: dark + light variants; both in full official color.
 export function tlogo(t, size = 36, cls = '') {
   const o = t.isMe ? '' : ' opp-logo';
   return `<img class="lg-d${o} ${cls}" src="${t.logo}" alt="" width="${size}" height="${size}" decoding="async" loading="lazy"><img class="lg-l${o} ${cls}" src="${t.logoLight}" alt="" width="${size}" height="${size}" decoding="async" loading="lazy">`;
