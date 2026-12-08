@@ -3,6 +3,7 @@
 import { esc, icons } from './ui.js';
 import { photo, emptyInline, emptyState } from './game.js';
 import DEPTH from './depth-data.js';
+import * as ST from './statsui.js';
 
 let A = null;                                   // the shared app object
 const S = { q: '', g: 'ALL', view: null, seg: null, dg: 'offense' };
@@ -27,7 +28,7 @@ export const nbadge = (j, cls = '') => (j !== undefined && j !== null && j !== '
 // ---------- helpers
 const POS = () => A.posGroups;
 const viewMode = () => S.view || (S.view = localStorage.getItem(A.pfx + '-rview') === 'list' ? 'list' : 'head');
-const segMode = () => S.seg || (S.seg = sessionStorage.getItem(A.pfx + '-rseg') === 'depth' ? 'depth' : 'players');
+const segMode = () => S.seg || (S.seg = (v => (v === 'depth' || v === 'stats') ? v : 'players')(sessionStorage.getItem(A.pfx + '-rseg')));
 const ht = p => (p.ht || '').replace(/ /g, '');
 const wt = p => (p.wt || '').replace(/ ?lbs?/, '');
 function filtered() {
@@ -40,13 +41,14 @@ function findPlayer(name, n) {
   const k = norm(name), l = lastOf(name) + '|' + n;
   return A.rosterList.find(p => norm(p.name) === k) || A.rosterList.find(p => lastOf(p.name) + '|' + p.jersey === l) || null;
 }
-const lastName = name => { const t = String(name).replace(/\b(Jr\.?|Sr\.?|II|III|IV|V)$/i, '').trim().split(/\s+/); return t[t.length - 1] || name; };
+export const lastName = name => { const t = String(name).replace(/\b(Jr\.?|Sr\.?|II|III|IV|V)$/i, '').trim().split(/\s+/); return t[t.length - 1] || name; };
 const icoGrid = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>';
 const icoList = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
 // ---------- views
 export async function rosterView(app) {
-  A = app;
+  A = app; app.repaintRoster = () => paint();
+  ST.setup(app, { nbadge, starFor, lastName });
   const nav = app.nav, $v = app.mount;
   $v.innerHTML = `<div class="page">${nav({ back: '#/', title: '<b>Roster</b>' })}<div class="pad"><div class="grid">${'<div class="sk sk-card"></div>'.repeat(6)}</div></div></div>`;
   try { await app.loadRoster(); } catch { $v.innerHTML = `<div class="page">${nav({ back: '#/', title: '<b>Roster</b>' })}${emptyState('Roster unavailable', 'We couldn\u2019t load the roster and nothing is saved yet.', 'Try again', 'reload')}</div>`; return; }
@@ -55,7 +57,7 @@ export async function rosterView(app) {
 }
 function paint() {
   const seg = segMode(), $v = A.mount;
-  const tabs = `<div class="rseg" role="tablist"><button role="tab" aria-selected="${seg === 'players'}" class="${seg === 'players' ? 'on' : ''}" data-action="rseg" data-k="players">Roster</button><button role="tab" aria-selected="${seg === 'depth'}" class="${seg === 'depth' ? 'on' : ''}" data-action="rseg" data-k="depth">Depth Chart</button></div>`;
+  const tabs = `<div class="rseg" role="tablist"><button role="tab" aria-selected="${seg === 'players'}" class="${seg === 'players' ? 'on' : ''}" data-action="rseg" data-k="players">Roster</button><button role="tab" aria-selected="${seg === 'depth'}" class="${seg === 'depth' ? 'on' : ''}" data-action="rseg" data-k="depth">Depth Chart</button><button role="tab" aria-selected="${seg === 'stats'}" class="${seg === 'stats' ? 'on' : ''}" data-action="rseg" data-k="stats">Stats</button></div>`;
   let tools, body;
   if (seg === 'players') {
     const groups = ['ALL', ...POS().map(g => g[0])], v = viewMode();
@@ -63,12 +65,15 @@ function paint() {
       <div class="vtog" role="group" aria-label="Roster view"><button class="${v === 'head' ? 'on' : ''}" data-action="rview" data-v="head" aria-label="Headshot view" aria-pressed="${v === 'head'}">${icoGrid}</button><button class="${v === 'list' ? 'on' : ''}" data-action="rview" data-v="list" aria-label="List view" aria-pressed="${v === 'list'}">${icoList}</button></div></div>
       <div class="chips scroll" id="rg">${groups.map(g => `<button class="chip ${S.g === g ? 'on' : ''}" data-action="rgroup" data-g="${g}">${g === 'ALL' ? 'All' : g}</button>`).join('')}</div>`;
     body = `<div class="pad" id="rbody"></div>`;
+  } else if (seg === 'stats') {
+    tools = tabs + ST.toolsHTML(); body = ST.bodyHTML();
   } else {
     tools = `${tabs}<div class="dgsw chips scroll" id="dg" role="tablist">${GROUPS.map(([k, l]) => `<button class="pill pill--md dgb ${S.dg === k ? 'on' : ''}" role="tab" aria-selected="${S.dg === k}" data-action="dgroup" data-g="${k}">${l}</button>`).join('')}</div>
       <div class="dcols sticky"><span>Pos</span><span>1st</span><span>2nd</span><span>3rd</span></div>`;
     body = `<div class="pad" id="rbody">${depthHTML()}</div>`;
   }
-  $v.innerHTML = `<div class="page roster">${A.nav({ back: '#/', title: seg === 'players' ? `<b>Roster</b> \u00b7 ${A.rosterList.length} players` : '<b>Depth Chart</b>' })}<div class="rtools">${tools}</div>${body}</div>`;
+  $v.innerHTML = `<div class="page roster">${A.nav({ back: '#/', title: seg === 'players' ? `<b>Roster</b> \u00b7 ${A.rosterList.length} players` : seg === 'stats' ? '<b>Stats</b>' : '<b>Depth Chart</b>' })}<div class="rtools">${tools}</div>${body}</div>`;
+  if (seg === 'stats') ST.mount();
   if (seg === 'players') {
     paintPlayers();
     document.getElementById('rq').addEventListener('input', e => { S.q = e.target.value; paintPlayers(); });
@@ -123,5 +128,5 @@ export function onAction(a, el) {
     case 'rgroup': S.g = el.dataset.g; document.querySelectorAll('#rg .chip').forEach(c => c.classList.toggle('on', c.dataset.g === S.g)); paintPlayers(); return true;
     case 'dgroup': S.dg = el.dataset.g; document.querySelectorAll('#dg .dgb').forEach(b => { const on = b.dataset.g === S.dg; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); document.querySelectorAll('.dsec').forEach(s => s.classList.toggle('on', s.dataset.g === S.dg)); return true;
   }
-  return false;
+  return ST.onAction(a, el);
 }

@@ -4,6 +4,7 @@ import * as game from './game.js';
 import { tlogo, photo } from './game.js';
 import { selectLine } from './odds.js';
 import * as roster from './roster.js';
+import * as statsui from './statsui.js';
 
 const $view = document.getElementById('view');
 const root = document.documentElement;
@@ -21,6 +22,7 @@ export const app = {
   nav, setStale, openSheet, closeSheet, pfx: 'ag', posGroups: POS_GROUPS,
 };
 app.loadRoster = () => loadRoster();
+statsui.setup(app, { nbadge: roster.nbadge, starFor: roster.starFor, lastName: roster.lastName });
 window.__app = app;
 
 // ---------------------------------------------------------------- theme (stadium dark / sunlight / auto)
@@ -277,11 +279,11 @@ async function openPlayer(id, name) {
     <h2 class="pname"><span class="pnt">${esc(pl.name)}</span>${roster.starFor(pl.name, pl.jersey)}</h2><div class="pmeta">${[pl.jersey ? '#' + pl.jersey : '', pl.pos, pl.expFull || pl.exp, [pl.ht, pl.wt].filter(Boolean).join(', ')].filter(Boolean).map(esc).join(' \u00b7 ')}</div>${pl.home ? `<div class="phome">${esc(pl.home)}</div>` : ''}`;
   openSheet(`<div class="player">${hero(ap)}${today ? `<section class="pbox today"><h4>${today.live ? 'Today' : 'This game'} <i>${esc(today.game)}</i></h4>${today.lines.map(l => `<p>${esc(l)}</p>`).join('')}</section>` : ''}<div id="pdata"><div class="sk sk-row"></div><div class="sk sk-row"></div></div></div>`, { cls: 'pl' });
   try {
-    const [a, gl] = await Promise.all([getJSON(URLS.athlete(id)).catch(() => null), getJSON(URLS.gamelog(id)).catch(() => null)]);
+    const [a, gl, ss] = await Promise.all([getJSON(URLS.athlete(id)).catch(() => null), getJSON(URLS.gamelog(id)).catch(() => null), statsui.loadAthlete(id).catch(() => null)]);
     const el = document.getElementById('pdata'); if (!el) return;
     const at = a?.data.athlete;
     if (at && !p) { const heroEl = document.querySelector('.player .pname .pnt'); if (heroEl) heroEl.textContent = at.fullName; const line = document.querySelector('.player .pline'); if (line) line.textContent = [at.displayJersey, at.position?.abbreviation, at.displayExperience, [at.displayHeight, at.displayWeight].filter(Boolean).join(', ')].filter(Boolean).join(' \u00b7 '); }
-    el.innerHTML = playerData(gl?.data);
+    el.innerHTML = playerData(gl?.data, ss, ap.pos || at?.position?.abbreviation);
   } catch { const el = document.getElementById('pdata'); if (el) el.innerHTML = game.emptyInline('Stats unavailable', 'Season stats couldn\u2019t be loaded right now.'); }
 }
 
@@ -293,8 +295,9 @@ function teamFirstScore(result, score) {
   if (result === 'W' && a < b) [a, b] = [b, a];
   return a + '\u2013' + b;
 }
-function playerData(gl) {
-  if (!gl || !gl.seasonTypes?.length || !gl.categories?.length) return game.emptyInline('No season stats', 'This player hasn\u2019t recorded stats this season (common for linemen and specialists).');
+function playerData(gl, ss, pos) {
+  const tiles = ss ? statsui.seasonHTML(ss, pos) : null;      // "2026 season" tiles from ESPN's season statistics feed
+  if (!gl || !gl.seasonTypes?.length || !gl.categories?.length) return tiles || game.emptyInline('No stats recorded this season', 'This player hasn\u2019t recorded stats this season (common for linemen and specialists).');
   // labels are concatenated across categories: slice by each category's count
   let off = 0; const cats = gl.categories.map(c => { const o = { name: c.displayName, labels: gl.labels.slice(off, off + c.count), keys: gl.names.slice(off, off + c.count), off }; off += c.count; return o; });
   const st = gl.seasonTypes[0]; const tot = {};
@@ -314,8 +317,10 @@ function playerData(gl) {
       const sc = teamFirstScore(wl, info.score);
       logRows.push(`<div class="glr"><span class="gd">${esc(fmt.short(info.gameDate))}</span><img src="${info.opponent.logo}" alt="" width="22" height="22" loading="lazy"><span class="go">${esc(info.atVs || '')} ${esc(info.opponent.abbreviation || '')}</span>${wl ? `<div class="sres"><b class="${wl === 'W' ? 'w' : 'l'}">${wl}</b><span class="${wl === 'W' ? '' : 'lm'}">${esc(sc)}</span></div>` : `<span class="gs">${esc(info.score || '')}</span>`}<span class="gst">${esc(summary)}</span></div>`);
   });
-  return `<section class="pbox"><h4>${esc(gl.seasonTypes[0].displayName.replace(/Stats$/, '').trim() || 'Season')} <i>totals</i></h4>${season}</section>
-    <section class="pbox"><h4>Game log</h4>${logRows.reverse().join('') || '<p class="muted">No games yet.</p>'}</section>`;
+  const seasonSec = tiles || (season ? `<section class="pbox"><h4>${esc(gl.seasonTypes[0].displayName.replace(/Stats$/, '').trim() || 'Season')} <i>totals</i></h4>${season}</section>` : `<section class="pbox season"><h4>Season</h4><p class="muted">No stats recorded this season</p></section>`);
+  const chev = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  return `${seasonSec}
+    <section class="pbox glbox"><button class="glt" data-action="glog" aria-expanded="false"><span>Game log</span><i>${logRows.length} game${logRows.length === 1 ? '' : 's'}</i>${chev}</button><div class="glbody" hidden>${logRows.reverse().join('') || '<p class="muted">No games yet.</p>'}</div></section>`;
 }
 
 // ---------------------------------------------------------------- router

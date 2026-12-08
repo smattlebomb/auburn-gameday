@@ -1,7 +1,7 @@
 // Service worker: app shell (precache) + images (runtime, cache-first). API JSON is mirrored by the page into the Cache API ("ag-data-v1").
-const VERSION = 'ag-shell-v4';
-const IMG = 'ag-img-v4';
-const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/api.js', 'js/stats.js', 'js/ui.js', 'js/charts.js', 'js/game.js', 'js/odds.js', 'js/roster.js', 'js/depth-data.js', 'manifest.webmanifest',
+const VERSION = 'ag-shell-v5';
+const IMG = 'ag-img-v5';
+const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/api.js', 'js/stats.js', 'js/ui.js', 'js/charts.js', 'js/game.js', 'js/odds.js', 'js/roster.js', 'js/depth-data.js', 'js/pstats.js', 'js/statsui.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

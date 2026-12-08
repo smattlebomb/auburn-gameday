@@ -4,6 +4,7 @@ export const TEAM_ID = '2';
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports/football/college-football';
 const WEB = 'https://site.web.api.espn.com/apis/common/v3/sports/football/college-football';
 const V2 = 'https://site.api.espn.com/apis/v2/sports/football/college-football';
+const CORE = 'https://sports.core.api.espn.com/v2/sports/football/leagues/college-football';
 export const URLS = {
   team: () => `${SITE}/teams/${TEAM_ID}`,                       // no CORS -> optional, schedule.team is the CORS-safe source
   schedule: (type, season) => { const q = [season ? `season=${season}` : '', type ? `seasontype=${type}` : ''].filter(Boolean).join('&'); return `${SITE}/teams/${TEAM_ID}/schedule${q ? '?' + q : ''}`; },
@@ -14,6 +15,8 @@ export const URLS = {
   standings: () => `${V2}/standings?group=8`,
   athlete: (id) => `${WEB}/athletes/${id}`,
   gamelog: (id) => `${WEB}/athletes/${id}/gamelog`,
+  athleteStats: (id, season, type = 2) => `${CORE}/seasons/${season}/types/${type}/athletes/${id}/statistics/0`,   // per-player season stats (CORS *), 404 = no stats
+  teamStats: () => `${SITE}/teams/${TEAM_ID}/statistics`,                                                        // team + opponents, regular season (CORS *)
 };
 
 const CACHE = 'ag-data-v1';
@@ -28,14 +31,14 @@ async function cachePut(url, data, ts) {
 }
 
 // returns {data, fetchedAt, stale} ; throws only if nothing at all is available
-export async function getJSON(url, { timeout = 9000, maxAge = 0 } = {}) {
+export async function getJSON(url, { timeout = 9000, maxAge = 0, map = null } = {}) {
   const m = mem.get(url);
   if (m && maxAge && Date.now() - m.fetchedAt < maxAge) return m;
   try {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
     const res = await fetch(url, { signal: ctl.signal }); clearTimeout(t);
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json(); const ts = Date.now();
+    let data = await res.json(); if (map) data = map(data); const ts = Date.now();
     const out = { data, fetchedAt: ts, stale: false }; mem.set(url, out); net.online = true; net.lastError = null;
     cachePut(url, data, ts);
     return out;
